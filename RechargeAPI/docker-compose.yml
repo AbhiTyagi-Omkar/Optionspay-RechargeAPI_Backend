@@ -1,0 +1,79 @@
+version: '3.9'
+
+services:
+
+  # ── .NET API ──────────────────────────────────────────────────
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: recharge_api
+    ports:
+      - "5000:80"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=RechargeDB;Username=postgres;Password=postgres123;
+      - ConnectionStrings__Redis=redis:6379
+      - Jwt__Key=YourSuperSecretKeyThatIsAtLeast32CharactersLong!@#$
+      - Jwt__Issuer=RechargeAPI
+      - Jwt__Audience=RechargeApp
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    volumes:
+      - ./logs:/app/logs
+
+  # ── POSTGRESQL ───────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: recharge_postgres
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: RechargeDB
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres123
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ── REDIS ─────────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: recharge_redis
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ── PGADMIN (Database GUI - optional) ────────────────────────
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: recharge_pgadmin
+    ports:
+      - "5050:80"
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@rechargeapp.com
+      PGADMIN_DEFAULT_PASSWORD: admin123
+    depends_on:
+      - postgres
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
